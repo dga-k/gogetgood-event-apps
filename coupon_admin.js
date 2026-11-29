@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 let codes = [], busy = false, fields = [], submissions = [], winners = [];
 let submissionPage = 1, winnerPage = 1;
 const pageSize = 10;
+let submissionSearch = '', submissionLocation = '';
 let existing = new Set();
 const say = text => { $('status').textContent = text; };
 function check(result) { if (result.error) throw result.error; return result; }
@@ -119,7 +120,8 @@ function renderSubmissions() {
   const headerRow = document.createElement('tr');
   columns.forEach(label => { const th = document.createElement('th'); th.textContent = label; headerRow.append(th); });
   head.append(headerRow);
-  const paged = pageRows(submissions,submissionPage);
+  const filtered = filteredSubmissions();
+  const paged = pageRows(filtered,submissionPage);
   submissionPage = paged.safePage;
   let currentDate = '';
   paged.rows.forEach(row => {
@@ -134,7 +136,7 @@ function renderSubmissions() {
     deleteButton.addEventListener('click',() => deleteSubmission(row.coupon_code));
     actionCell.append(deleteButton); tr.append(actionCell); body.append(tr);
   });
-  $('submission-summary').textContent = `พบ ${submissions.length.toLocaleString()} รายการ · หน้า ${submissionPage}/${paged.totalPages}`;
+  $('submission-summary').textContent = `พบ ${filtered.length.toLocaleString()} รายการจากทั้งหมด ${submissions.length.toLocaleString()} รายการ · หน้า ${submissionPage}/${paged.totalPages}`;
   $('submission-prev').disabled = busy || submissionPage <= 1;
   $('submission-next').disabled = busy || submissionPage >= paged.totalPages;
   $('submission-page').textContent = `${submissionPage}/${paged.totalPages}`;
@@ -173,7 +175,7 @@ async function loadSubmissions() {
   const {data} = check(await _supabase.from('coupon_submissions').select('created_at,coupon_code,details').eq('event',currentEvent()).order('created_at',{ascending:false}));
   submissions = data || [];
   submissionPage = 1;
-  renderSubmissions();
+  updateSubmissionLocationOptions();
 }
 async function loadWinners() {
   if (!existing.has(currentEvent())) return;
@@ -319,10 +321,11 @@ $('reset-winners').addEventListener('click',async()=>{
   }
 });
 $('export-submissions').addEventListener('click',()=>{
-  if (!submissions.length) return;
+  const exportRows = filteredSubmissions();
+  if (!exportRows.length) return;
   const fieldLabels = submissionFieldLabels();
   const columns = ['ลงทะเบียนเมื่อ','รหัสคูปอง',...fieldLabels];
-  const rows = submissions.map(row => [row.created_at,row.coupon_code,...fieldLabels.map(label => row.details?.[label] || '')]);
+  const rows = exportRows.map(row => [row.created_at,row.coupon_code,...fieldLabels.map(label => row.details?.[label] || '')]);
   const csv = '\uFEFF'+[columns,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');
   a.href=url;a.download='submissions-'+safeFileName(currentEvent())+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -331,4 +334,26 @@ $('submission-prev').addEventListener('click',()=>{ submissionPage--; renderSubm
 $('submission-next').addEventListener('click',()=>{ submissionPage++; renderSubmissions(); });
 $('winner-prev').addEventListener('click',()=>{ winnerPage--; renderWinners(); });
 $('winner-next').addEventListener('click',()=>{ winnerPage++; renderWinners(); });
+$('submission-search').addEventListener('input',()=>{ submissionSearch=$('submission-search').value; submissionPage=1; renderSubmissions(); });
+$('submission-location').addEventListener('change',()=>{ submissionLocation=$('submission-location').value; submissionPage=1; renderSubmissions(); });
+function updateSubmissionLocationOptions() {
+  const select = $('submission-location');
+  const locations = [...new Set(submissions.map(row => String(row.details?.['สถานที่'] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const current = select.value;
+  select.replaceChildren(new Option('ทุกสถานที่',''));
+  locations.forEach(location => select.add(new Option(location,location)));
+  select.value = locations.includes(current) ? current : '';
+  select.hidden = locations.length === 0;
+  submissionLocation = select.value;
+}
+function filteredSubmissions() {
+  const keyword = submissionSearch.trim().toLowerCase();
+  return submissions.filter(row => {
+    const location = String(row.details?.['สถานที่'] || '').trim();
+    if (submissionLocation && location !== submissionLocation) return false;
+    if (!keyword) return true;
+    const haystack = [row.coupon_code,row.created_at,...Object.values(row.details || {})].join(' ').toLowerCase();
+    return haystack.includes(keyword);
+  });
+}
 init().catch(failure);
