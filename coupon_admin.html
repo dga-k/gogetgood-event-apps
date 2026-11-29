@@ -37,16 +37,17 @@
       <p id="fields-hint" class="muted">เลือกงานที่บันทึกไว้ หรือบันทึกชุดรหัสของงานใหม่ก่อน</p>
     </section>
     <section><h2>4. รายการลงทะเบียน</h2>
-      <div class="actions"><button id="refresh-submissions" class="secondary" type="button" disabled>รีเฟรชรายการ</button><button id="export-submissions" type="button" disabled>Export CSV</button><button id="reset-winners" type="button" disabled>Reset ผู้ได้รางวัล</button></div>
+      <div class="actions"><button id="refresh-submissions" class="secondary" type="button" disabled>รีเฟรชรายการ</button><button id="export-submissions" type="button" disabled>Export CSV</button></div>
       <p id="submission-summary" class="muted">เลือกรายการงานเพื่อดูข้อมูล</p>
-      <p class="muted">Reset จะล้างเฉพาะประวัติการจับรางวัลของงานที่เลือก ไม่ลบข้อมูลลงทะเบียนหรือรหัสคูปอง</p>
       <div class="report-wrap"><table><thead id="submission-head"></thead><tbody id="submission-body"></tbody></table></div>
+      <div class="actions"><button id="submission-prev" class="secondary" type="button" disabled>หน้าก่อน</button><span id="submission-page" class="muted"></span><button id="submission-next" class="secondary" type="button" disabled>หน้าถัดไป</button></div>
     </section>
     <section><h2>5. ผู้ได้รางวัล</h2>
-      <div class="actions"><button id="refresh-winners" class="secondary" type="button" disabled>รีเฟรชรายชื่อผู้ได้รางวัล</button></div>
+      <div class="actions"><button id="refresh-winners" class="secondary" type="button" disabled>รีเฟรชรายชื่อผู้ได้รางวัล</button><button id="reset-winners" type="button" disabled>Reset ผู้ได้รางวัล</button></div>
       <p id="winner-summary" class="muted">เลือกรายการงานเพื่อดูผู้ได้รางวัล</p>
       <p class="muted">ลบรายคนแล้วรหัสคูปองนั้นจะกลับมาอยู่ในรายการที่สุ่มได้อีกครั้ง</p>
       <div class="report-wrap"><table><thead id="winner-head"></thead><tbody id="winner-body"></tbody></table></div>
+      <div class="actions"><button id="winner-prev" class="secondary" type="button" disabled>หน้าก่อน</button><span id="winner-page" class="muted"></span><button id="winner-next" class="secondary" type="button" disabled>หน้าถัดไป</button></div>
     </section>
   </div>
   <p id="status" role="status" aria-live="polite"></p>
