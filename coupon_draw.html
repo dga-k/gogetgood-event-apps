@@ -40,10 +40,10 @@
       <div class="reels" id="reels" aria-label="เลขคูปองที่กำลังสุ่ม">
         <div class="reel" aria-hidden="true">0</div><div class="reel" aria-hidden="true">0</div><div class="reel" aria-hidden="true">0</div><div class="reel" aria-hidden="true">0</div><div class="reel" aria-hidden="true">0</div><div class="reel" aria-hidden="true">0</div>
       </div>
-      <div class="winner-panel"><span class="winner-label">ชื่อผู้ถือรหัส</span><div id="winner-name" aria-live="polite">พร้อมสุ่ม</div></div>
+      <div class="winner-panel"><span class="winner-label">ชื่อผู้ถือรหัส</span><div id="winner-name" aria-live="polite"></div></div>
       <div class="draw-actions">
-        <button id="spin-button" type="button" disabled>SPIN</button>
-        <button id="stop-button" type="button" disabled>STOP</button>
+        <button id="spin-button" type="button" onclick="startSpin()" disabled>SPIN</button>
+        <button id="stop-button" type="button" onclick="stopSpin()" disabled>STOP</button>
       </div>
     </section>
     <p id="status" role="status" aria-live="polite"></p>
@@ -67,7 +67,7 @@
 
     function say(message) { status.textContent = message; }
     function updateControls() {
-      spinButton.disabled = !drawEvent || !nameField || !drawReady || !hasCandidates || isSpinning || isStopping;
+      spinButton.disabled = !drawEvent || !drawReady || !hasCandidates || isSpinning || isStopping;
       stopButton.disabled = !isSpinning || isStopping;
     }
     function findNameField(fields) {
@@ -87,8 +87,12 @@
       if (error) throw error;
       stageCaption.textContent = data.event;
       nameField = findNameField(Array.isArray(data.form_fields) ? data.form_fields : []);
-      if (!nameField) throw new Error('งานนี้ยังไม่มีฟิลด์ชื่อ กรุณาตั้งค่าใน Coupon Admin');
-      const {data:remaining,error:remainingError} = await _supabase.rpc('coupon_draw_remaining',{p_event:drawEvent,p_field:nameField});
+      const selectedLocation = (new URLSearchParams(location.search).get('location') || '').trim();
+      if (!selectedLocation) throw new Error('ลิงก์นี้ไม่มี location เช่น &location=เพลิน วังตาผิน');
+      const rpcArgs = nameField
+        ? {p_event:drawEvent,p_field:nameField,p_location:selectedLocation}
+        : {p_event:drawEvent,p_field:'',p_location:selectedLocation};
+      const {data:remaining,error:remainingError} = await _supabase.rpc('coupon_draw_remaining',rpcArgs);
       if (remainingError) throw remainingError;
       drawReady = true;
       hasCandidates = Number(remaining) > 0;
@@ -112,7 +116,7 @@
       });
     }
     function startSpin() {
-      if (isSpinning || isStopping || !drawEvent || !nameField || !drawReady || !hasCandidates) return;
+      if (isSpinning || isStopping || !drawEvent || !drawReady || !hasCandidates) return;
       isSpinning = true;
       nameDisplay.textContent = '';
       nameDisplay.className = '';
@@ -129,40 +133,28 @@
       updateControls();
       say('กำลังยืนยันเลขและค้นหาชื่อผู้ถือรหัส...');
       try {
-        const {data,error} = await _supabase.rpc('coupon_draw_winner',{
-          p_event:drawEvent,
-          p_field:nameField
-        });
+        const selectedLocation = (new URLSearchParams(location.search).get('location') || '').trim();
+        const {data,error} = await _supabase.rpc('coupon_draw_winner',{p_event:drawEvent,p_field:nameField||'',p_location:selectedLocation});
         if (error) throw error;
-        const winner = Array.isArray(data) ? data[0] : data;
+        const rawWinner = Array.isArray(data) ? data[0] : data;
+        const winner = rawWinner ? {
+          coupon_code: rawWinner.out_coupon_code || rawWinner.coupon_code,
+          display_name: rawWinner.out_display_name || rawWinner.display_name || '',
+          remaining_count: rawWinner.out_remaining_count ?? rawWinner.remaining_count ?? 0
+        } : null;
         if (!winner) {
-          isSpinning = false;
-          isStopping = false;
-          resetReels();
-          nameDisplay.textContent = 'ไม่มีเลขที่เหลือ';
-          drawReady = false;
-          hasCandidates = false;
-          say('ไม่มีเลขคูปองที่ใช้จับรางวัลได้');
-          updateControls();
-          return;
+          isSpinning=false;isStopping=false;resetReels();nameDisplay.textContent='ไม่มีเลขที่เหลือ';drawReady=false;hasCandidates=false;say('ไม่มีเลขคูปองที่ใช้จับรางวัลได้');updateControls();return;
         }
-        if (!/^\d{6}$/.test(winner.coupon_code || '') || !winner.display_name) {
-          throw new Error('ข้อมูลผู้ชนะไม่ครบหรือรหัสไม่ใช่ตัวเลข 6 หลัก');
+        if (!/^\d{6}$/.test(winner.coupon_code || '')) throw new Error('รหัสที่ได้ไม่ใช่ตัวเลข 6 หลัก');
+        let displayName = typeof winner.display_name === 'string' ? winner.display_name.trim() : '';
+        if (!displayName && nameField) {
+          const {data:submissionRow}=await _supabase.from('coupon_submissions').select('details').eq('event',drawEvent).eq('coupon_code',winner.coupon_code).single();
+          displayName=typeof submissionRow?.details?.[nameField]==='string'?submissionRow.details[nameField].trim():'';
         }
-        isSpinning = false;
-        settleDigits(winner.coupon_code);
-        drawReady = true;
-        hasCandidates = Number(winner.remaining_count) > 0;
-        stageCaption.textContent = `${drawEvent} · ผลการจับรางวัล`;
-        nameDisplay.textContent = 'เลขที่ออก';
-        say(`รหัส ${winner.coupon_code}`);
-        window.setTimeout(() => {
-          nameDisplay.textContent = winner.display_name;
-          nameDisplay.className = 'announced';
-          isStopping = false;
-          say(`รหัส ${winner.coupon_code} · ${winner.display_name}`);
-          updateControls();
-        },600);
+        isSpinning=false;settleDigits(winner.coupon_code);drawReady=true;hasCandidates=Number(winner.remaining_count||0)>0;
+        stageCaption.textContent = `${drawEvent} · ${selectedLocation} · ผลการจับรางวัล`;
+        if(displayName){nameDisplay.textContent=displayName;nameDisplay.className='announced';say(`รหัส ${winner.coupon_code} · ${displayName}`);}else{nameDisplay.textContent='';nameDisplay.className='';say(`รหัส ${winner.coupon_code}`);}
+        isStopping=false;
         updateControls();
         return;
       } catch (error) {
@@ -175,12 +167,14 @@
       }
       updateControls();
     }
-    spinButton.addEventListener('click',startSpin);
-    stopButton.addEventListener('click',stopSpin);
+    window.startSpin = startSpin;
+    window.stopSpin = stopSpin;
+    spinButton.onclick = startSpin;
+    stopButton.onclick = stopSpin;
     document.addEventListener('keydown',event => {
       if ((event.key === 'l' || event.key === 'L') && isSpinning) stopSpin();
     });
-    document.addEventListener('DOMContentLoaded',() => {
+    window.addEventListener('load',()=>{
       loadEventConfig().catch(error => {
         console.error('Unable to load draw event',error);
         say(error.message || 'โหลดข้อมูลงานไม่สำเร็จ');

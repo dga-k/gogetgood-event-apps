@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let codes = [], busy = false, fields = [], submissions = [], winners = [];
+let submissionPage = 1, winnerPage = 1;
+const pageSize = 10;
 let existing = new Set();
 const say = text => { $('status').textContent = text; };
 function check(result) { if (result.error) throw result.error; return result; }
@@ -90,6 +92,25 @@ function csvCell(value) { return `"${String(value ?? '').replaceAll('"','""')}"`
 function submissionFieldLabels() {
   return [...new Set([...fields.map(field => field.label),...submissions.flatMap(row => Object.keys(row.details || {}))])];
 }
+function dateKey(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'ไม่ทราบวันที่' : date.toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
+}
+function pageRows(rows,page) {
+  const totalPages = Math.max(1,Math.ceil(rows.length/pageSize));
+  const safePage = Math.min(Math.max(1,page),totalPages);
+  const start = (safePage-1)*pageSize;
+  return {totalPages,safePage,rows:rows.slice(start,start+pageSize)};
+}
+function appendDateRow(body,label,colspan) {
+  const tr = document.createElement('tr');
+  tr.style.background = '#eef1df';
+  const td = document.createElement('td');
+  td.colSpan = colspan;
+  td.style.fontWeight = '700';
+  td.textContent = label;
+  tr.append(td); body.append(tr);
+}
 function renderSubmissions() {
   const head = $('submission-head'), body = $('submission-body');
   head.replaceChildren(); body.replaceChildren();
@@ -98,59 +119,67 @@ function renderSubmissions() {
   const headerRow = document.createElement('tr');
   columns.forEach(label => { const th = document.createElement('th'); th.textContent = label; headerRow.append(th); });
   head.append(headerRow);
-  submissions.forEach(row => {
+  const paged = pageRows(submissions,submissionPage);
+  submissionPage = paged.safePage;
+  let currentDate = '';
+  paged.rows.forEach(row => {
+    const dateLabel = dateKey(row.created_at);
+    if (dateLabel !== currentDate) { appendDateRow(body,dateLabel,columns.length); currentDate = dateLabel; }
     const tr = document.createElement('tr');
-    const values = [new Date(row.created_at).toLocaleString('th-TH'),row.coupon_code,...fieldLabels.map(label => row.details?.[label] || '')];
+    const values = [new Date(row.created_at).toLocaleString('th-TH',{hour:'2-digit',minute:'2-digit'}),row.coupon_code,...fieldLabels.map(label => row.details?.[label] || '')];
     values.forEach(value => { const td = document.createElement('td'); td.textContent = value; tr.append(td); });
     const actionCell = document.createElement('td');
     const deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.textContent = 'ลบ';
-    deleteButton.className = 'delete-submission';
-    deleteButton.disabled = busy;
+    deleteButton.type = 'button'; deleteButton.textContent = 'ลบ'; deleteButton.className = 'delete-submission'; deleteButton.disabled = busy;
     deleteButton.addEventListener('click',() => deleteSubmission(row.coupon_code));
-    actionCell.append(deleteButton);
-    tr.append(actionCell);
-    body.append(tr);
+    actionCell.append(deleteButton); tr.append(actionCell); body.append(tr);
   });
-  $('submission-summary').textContent = `พบ ${submissions.length.toLocaleString()} รายการ`;
+  $('submission-summary').textContent = `พบ ${submissions.length.toLocaleString()} รายการ · หน้า ${submissionPage}/${paged.totalPages}`;
+  $('submission-prev').disabled = busy || submissionPage <= 1;
+  $('submission-next').disabled = busy || submissionPage >= paged.totalPages;
+  $('submission-page').textContent = `${submissionPage}/${paged.totalPages}`;
   buttons();
 }
 function renderWinners() {
   const head = $('winner-head'), body = $('winner-body');
   head.replaceChildren(); body.replaceChildren();
   const headerRow = document.createElement('tr');
-  ['ประกาศเมื่อ','รหัสคูปอง','ชื่อผู้ได้รางวัล','จัดการ'].forEach(label => {
-    const th = document.createElement('th'); th.textContent = label; headerRow.append(th);
-  });
+  ['ประกาศเมื่อ','รหัสคูปอง','ชื่อผู้ได้รางวัล','จัดการ'].forEach(label => { const th = document.createElement('th'); th.textContent = label; headerRow.append(th); });
   head.append(headerRow);
-  winners.forEach(winner => {
+  const paged = pageRows(winners,winnerPage);
+  winnerPage = paged.safePage;
+  let currentDate = '';
+  paged.rows.forEach(winner => {
+    const dateLabel = dateKey(winner.created_at);
+    if (dateLabel !== currentDate) { appendDateRow(body,dateLabel,4); currentDate = dateLabel; }
     const tr = document.createElement('tr');
-    [new Date(winner.created_at).toLocaleString('th-TH'),winner.coupon_code,winner.display_name].forEach(value => {
+    [new Date(winner.created_at).toLocaleString('th-TH',{hour:'2-digit',minute:'2-digit'}),winner.coupon_code,winner.display_name].forEach(value => {
       const td = document.createElement('td'); td.textContent = value || '-'; tr.append(td);
     });
     const actionCell = document.createElement('td');
     const deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.textContent = 'ลบ';
-    deleteButton.className = 'delete-winner';
-    deleteButton.disabled = busy;
+    deleteButton.type = 'button'; deleteButton.textContent = 'ลบ'; deleteButton.className = 'delete-winner'; deleteButton.disabled = busy;
     deleteButton.addEventListener('click',() => deleteWinner(winner.coupon_code));
     actionCell.append(deleteButton); tr.append(actionCell); body.append(tr);
   });
-  $('winner-summary').textContent = `พบผู้ได้รางวัล ${winners.length.toLocaleString()} คน`;
+  $('winner-summary').textContent = `พบผู้ได้รางวัล ${winners.length.toLocaleString()} คน · หน้า ${winnerPage}/${paged.totalPages}`;
+  $('winner-prev').disabled = busy || winnerPage <= 1;
+  $('winner-next').disabled = busy || winnerPage >= paged.totalPages;
+  $('winner-page').textContent = `${winnerPage}/${paged.totalPages}`;
   buttons();
 }
 async function loadSubmissions() {
   if (!existing.has(currentEvent())) return;
   const {data} = check(await _supabase.from('coupon_submissions').select('created_at,coupon_code,details').eq('event',currentEvent()).order('created_at',{ascending:false}));
   submissions = data || [];
+  submissionPage = 1;
   renderSubmissions();
 }
 async function loadWinners() {
   if (!existing.has(currentEvent())) return;
   const {data} = check(await _supabase.rpc('coupon_draw_history',{p_event:currentEvent()}));
   winners = data || [];
+  winnerPage = 1;
   renderWinners();
 }
 async function deleteWinner(couponCode) {
@@ -298,4 +327,8 @@ $('export-submissions').addEventListener('click',()=>{
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');
   a.href=url;a.download='submissions-'+safeFileName(currentEvent())+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
+$('submission-prev').addEventListener('click',()=>{ submissionPage--; renderSubmissions(); });
+$('submission-next').addEventListener('click',()=>{ submissionPage++; renderSubmissions(); });
+$('winner-prev').addEventListener('click',()=>{ winnerPage--; renderWinners(); });
+$('winner-next').addEventListener('click',()=>{ winnerPage++; renderWinners(); });
 init().catch(failure);
