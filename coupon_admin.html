@@ -38,6 +38,10 @@
     </section>
     <section><h2>4. รายการลงทะเบียน</h2>
       <div class="actions"><button id="refresh-submissions" class="secondary" type="button" disabled>รีเฟรชรายการ</button><button id="export-submissions" type="button" disabled>Export CSV</button></div>
+      <div class="actions">
+        <input id="submission-search" type="search" placeholder="ค้นหา ชื่อ รหัส หรือข้อมูลอื่น" style="max-width:360px">
+        <select id="submission-location" style="max-width:280px"><option value="">ทุกสถานที่</option></select>
+      </div>
       <p id="submission-summary" class="muted">เลือกรายการงานเพื่อดูข้อมูล</p>
       <div class="report-wrap"><table><thead id="submission-head"></thead><tbody id="submission-body"></tbody></table></div>
       <div class="actions"><button id="submission-prev" class="secondary" type="button" disabled>หน้าก่อน</button><span id="submission-page" class="muted"></span><button id="submission-next" class="secondary" type="button" disabled>หน้าถัดไป</button></div>
