@@ -30,6 +30,17 @@ function renderExtraFields() {
   const container = document.getElementById('extra-fields');
   container.replaceChildren();
   eventFields.forEach((field, index) => {
+    const options = field.options || [];
+    if (field.type === 'select' && options.length === 1) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.id = `extra-${index}`;
+      input.name = `extra-${index}`;
+      input.value = options[0];
+      container.append(input);
+      return;
+    }
+
     const section = document.createElement('div');
     section.className = 'card question extra-question';
     const label = document.createElement('label');
@@ -45,7 +56,7 @@ function renderExtraFields() {
     if (field.type === 'select') {
       control = document.createElement('select');
       control.add(new Option('กรุณาเลือก',''));
-      (field.options || []).forEach(option => control.add(new Option(option,option)));
+      options.forEach(option => control.add(new Option(option,option)));
     } else {
       control = document.createElement('input');
       control.type = 'text';
